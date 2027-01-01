@@ -182,7 +182,9 @@ static std::vector<std::vector<int64_t>> flattenList(
   for (const c10::IValue& input : list) {
     if (input.isTensor()) {
       const at::Tensor& tensor = input.toTensor();
-      if (tensor.defined()) {
+      // sizes() would specialize symbolic sizes (see InputOutputEncoder::push).
+      if (tensor.defined() &&
+          !tensor.unsafeGetTensorImpl()->has_symbolic_sizes_strides()) {
         tensor_dims.push_back(input.toTensor().sizes().vec());
       }
     }
@@ -198,7 +200,9 @@ std::vector<std::vector<int64_t>> inputSizes(
   for (const c10::IValue& input : fn.inputs()) {
     if (input.isTensor()) {
       const at::Tensor& tensor = input.toTensor();
-      if (tensor.defined()) {
+      // sizes() would specialize symbolic sizes (see InputOutputEncoder::push).
+      if (tensor.defined() &&
+          !tensor.unsafeGetTensorImpl()->has_symbolic_sizes_strides()) {
         sizes.push_back(input.toTensor().sizes().vec());
       } else {
         sizes.emplace_back();

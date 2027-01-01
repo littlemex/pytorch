@@ -189,6 +189,32 @@ class TestProfilerCUDA(TestCase):
             q = s.sum()
             q.backward()
 
+    def test_emit_nvtx_record_shapes_with_dynamic_shapes(self):
+        # inputSizes() must not call sizes() on symbolic tensors, or it
+        # specializes the dimension marked dynamic and Dynamo raises
+        # ConstraintViolationError.
+        def f(x, y):
+            return (x.float() * 2).sum() + y.float().sum()
+
+        torch._dynamo.reset()
+        compiled_f = torch.compile(f)
+
+        def run(n):
+            x = torch.arange(n, device="cuda")
+            y = torch.arange(n, device="cuda")
+            torch._dynamo.mark_dynamic(x, 0)
+            torch._dynamo.mark_dynamic(y, 0)
+            with torch.autograd.profiler.emit_nvtx(record_shapes=True):
+                out = compiled_f(x, y)
+                torch.cuda.synchronize()
+            return out
+
+        out_2048 = run(2048)
+        self.assertEqual(out_2048.item(), 6288384.0)
+
+        out_1024 = run(1024)
+        self.assertEqual(out_1024.item(), 1571328.0)
+
     def test_cudagraph_profiling_workaround(self):
         import subprocess
 
